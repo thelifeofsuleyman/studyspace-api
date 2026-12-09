@@ -1,0 +1,46 @@
+name: StudySpace CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, tests, audit, and container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint
+        run: python -m ruff check .
+      - name: Test and report coverage
+        run: python -m pytest --cov=src.studyspace --cov-report=term-missing
+      - name: Audit dependencies
+        run: python -m pip_audit --strict -r requirements-dev.txt
+      - name: Build container
+        run: docker build -t studyspace-api:ci .
+      - name: Smoke test container
+        run: |
+          set -euo pipefail
+          python -m src.studyspace.demo
+          trap 'docker rm -f studyspace-ci >/dev/null 2>&1 || true; docker volume rm studyspace-ci-data >/dev/null 2>&1 || true; rm -f .studyspace.env' EXIT
+          docker run -d --name studyspace-ci -p 127.0.0.1:18000:8000 \
+            --env-file .studyspace.env -v studyspace-ci-data:/data studyspace-api:ci
+          if ! result="$(curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 2 \
+            --fail --silent --show-error http://127.0.0.1:18000/v1/health)"; then
+            docker logs studyspace-ci
+            exit 1
+          fi
+          test "$result" = '{"status":"ok"}'
