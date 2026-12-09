@@ -35,11 +35,12 @@ jobs:
         run: |
           set -euo pipefail
           python -m src.studyspace.demo
-          trap 'docker rm -f studyspace-ci >/dev/null 2>&1 || true; rm -f .studyspace.env' EXIT
+          trap 'docker rm -f studyspace-ci >/dev/null 2>&1 || true; docker volume rm studyspace-ci-data >/dev/null 2>&1 || true; rm -f .studyspace.env' EXIT
           docker run -d --name studyspace-ci -p 127.0.0.1:18000:8000 \
-            --env-file .studyspace.env studyspace-api:ci
-          if ! curl --retry 10 --retry-connrefused --max-time 2 --fail --silent --show-error \
-            http://127.0.0.1:18000/v1/health; then
+            --env-file .studyspace.env -v studyspace-ci-data:/data studyspace-api:ci
+          if ! result="$(curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 2 \
+            --fail --silent --show-error http://127.0.0.1:18000/v1/health)"; then
             docker logs studyspace-ci
             exit 1
           fi
+          test "$result" = '{"status":"ok"}'
