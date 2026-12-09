@@ -1,0 +1,5 @@
+[
+  {"id": 1, "name": "Maple Study Room", "building": "Main Library", "capacity": 4},
+  {"id": 2, "name": "Cedar Collaboration Room", "building": "Main Library", "capacity": 8},
+  {"id": 3, "name": "Oak Seminar Room", "building": "Learning Commons", "capacity": 12}
+]
